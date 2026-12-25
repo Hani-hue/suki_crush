@@ -1,2 +1,17 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# File Unity: akhir baris seragam, digabung dengan alat merge Unity
+*.unity  text eol=lf merge=unityyamlmerge
+*.prefab text eol=lf merge=unityyamlmerge
+*.asset  text=auto eol=lf merge=unityyamlmerge
+*.meta   text eol=lf
+*.cs     text eol=lf
+
+# File biner: jangan pernah digabung sebagai teks
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.ttf binary
