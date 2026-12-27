@@ -19,6 +19,10 @@ namespace SukiCrush
             new Color32(232, 140, 30, 255), new Color32(160, 78, 206, 255)
         };
 
+        static readonly Sprite[] icons = new Sprite[Colors.Length];
+        public static Sprite Icon(CandyType t) => icons[(int)t] != null ? icons[(int)t]
+            : icons[(int)t] = Resources.Load<Sprite>("Candies/" + t);
+
         public Cell Cell;
         const float BaseScale = 1.06f;
         bool selected, hinted;

@@ -1,6 +1,6 @@
 namespace SukiCrush
 {
-    /// <summary>5 jenis candy. Angka di kotak = nilai enum + 1.</summary>
+    /// <summary>5 jenis candy. Nama enum = nama gambar di Resources/Candies.</summary>
     public enum CandyType { HalahNyocot, PakeNanya, Ambacong, MiawRusdi, SahabatSelamanya }
     public enum SpecialType { None, Striped, Bomb, ColorBomb }
     public enum MutationType { Normal, Perak, Emas, Diamond }
