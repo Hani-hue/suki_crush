@@ -73,3 +73,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Lagu BGM komersial: simpan lokal saja, jangan di-push ke repo publik
+/Assets/Resources/Audio/BGM/
+/Assets/Resources/Audio/BGM.meta
