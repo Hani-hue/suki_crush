@@ -41,6 +41,13 @@ namespace SukiCrush
             catch (Exception e) { Debug.LogWarning("Gagal menyimpan: " + e.Message); }
         }
 
+        /// <summary>Tombol TESTING hanya ada di Editor; build mengabaikan nilainya walau tersimpan di file save.</summary>
+#if UNITY_EDITOR
+        static bool TestUnlockAll => Data.testUnlockAll;
+#else
+        static bool TestUnlockAll => false;
+#endif
+
         public static void ResetAll() { data = null; if (File.Exists(FilePath)) File.Delete(FilePath); }
 
         static int Index(GameMode m, int level) => (int)m * GameBalance.LevelCount + level - 1;
@@ -48,14 +55,14 @@ namespace SukiCrush
 
         public static bool ModeUnlocked(GameMode m)
         {
-            if (m == GameMode.Easy || Data.testUnlockAll) return true;
+            if (m == GameMode.Easy || TestUnlockAll) return true;
             for (int l = 1; l <= GameBalance.LevelCount; l++)
                 if (Stars(m - 1, l) == 0) return false;
             return true;
         }
 
         public static bool LevelUnlocked(GameMode m, int level) =>
-            Data.testUnlockAll || ModeUnlocked(m) && (level == 1 || Stars(m, level - 1) > 0);
+            TestUnlockAll || ModeUnlocked(m) && (level == 1 || Stars(m, level - 1) > 0);
 
         /// <summary>Catat kemenangan. True jika kitab baru didapat atau naik tingkat.</summary>
         public static bool CompleteLevel(GameMode m, int level, int stars)

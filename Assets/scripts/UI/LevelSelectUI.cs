@@ -58,6 +58,7 @@ namespace SukiCrush
 
             BuildKitab();
 
+#if UNITY_EDITOR
             UIKit.Button(canvas, SaveManager.Data.testUnlockAll ? "TESTING: buka semua ON" : "TESTING: buka semua OFF",
                 -250, -455, 440, 60, () =>
                 {
@@ -73,6 +74,7 @@ namespace SukiCrush
                 GameSession.KitabChoice = 0;
                 Build();
             }, Skin.Navy, 22);
+#endif
         }
 
         void BuildKitab()
