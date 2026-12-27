@@ -43,10 +43,10 @@ namespace SukiCrush
             ui.SetParent(canvas, false);
             ui.SetAsFirstSibling();
             ui.anchoredPosition = new Vector2(home.x * 100f, ground * 100f);
-            marker = UIKit.Image(ui, 0, -57, 236, 108, new Color(1f, 0.8f, 0.25f, 0.3f));
-            bar = new Bar(ui, 0, -22, 220, 28, UIKit.Primary, 18);
-            info = UIKit.Label(ui, "", 0, -72, 230, 60, 18);
-            badge = UIKit.Image(ui, 80, size * 100f - 24, 62, 52, UIKit.Back);
+            marker = UIKit.Panel(ui, 0, -55, 242, 122, thickness: 0.55f);
+            bar = new Bar(ui, 0, -22, 216, 32, UIKit.Primary, 19);
+            info = UIKit.Label(ui, "", 0, -74, 230, 60, 19, bold: true);
+            badge = UIKit.Hex(ui, 84, size * 100f - 24, 72, Skin.Navy);
             countdown = UIKit.Label(badge.transform, "", 0, 0, 62, 52, 30, UIKit.Gold, bold: true);
         }
 
@@ -57,10 +57,11 @@ namespace SukiCrush
             if (Model.Shield > 0) extra += $"  SHD {Model.Shield}";
             if (Model.SmashTimer > 0) extra = $"PENGHANCUR: {Model.SmashTimer} giliran!";
             info.text = Model.Name + "\n" + extra;
-            info.color = Model.SmashTimer > 0 ? UIKit.Gold : Color.white;
+            bool targeted = isTarget && Model.Alive;
+            info.color = targeted ? UIKit.Ink : Model.SmashTimer > 0 ? UIKit.Gold : Color.white;
             countdown.text = Model.Countdown.ToString();
-            countdown.color = Model.Countdown <= 1 ? UIKit.Primary : UIKit.Gold;
-            marker.enabled = isTarget && Model.Alive;
+            badge.sprite = UIKit.Kit(Model.Countdown <= 1 ? "HexRed" : "HexNavy");   // merah = menyerang giliran ini
+            marker.sprite = UIKit.Kit(targeted ? "PanelGold" : "PanelNavy");
         }
 
         public IEnumerator Shake()

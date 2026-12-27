@@ -7,18 +7,23 @@ namespace SukiCrush
         void Start()
         {
             UIKit.FitCamera(Camera.main);
+            UIKit.Background();
             var c = UIKit.Canvas("Menu");
+
             for (int i = 0; i < 5; i++)
             {
-                var chip = UIKit.Image(c, -240 + i * 120, 360, 100, 100, CandyView.Colors[i]);
-                UIKit.Label(chip.transform, (i + 1).ToString(), 0, 0, 100, 100, 60, bold: true);
+                var hex = UIKit.Hex(c, -300 + i * 150, i % 2 == 0 ? 375 : 335, 160, Skin.Navy);
+                UIKit.Image(hex.transform, 0, 0, 92, 92, Color.white, CandyView.Icon((CandyType)i));
             }
-            UIKit.Label(c, "SukiCrush", 0, 210, 1200, 170, 130, bold: true);
-            UIKit.Label(c, "Match candy, kalahkan Raja Firngawi", 0, 100, 1000, 50, 30, UIKit.Gold);
-            UIKit.Button(c, "Main", 0, -30, 420, 110, () => GameSession.Go(Scenes.Levels), size: 46);
-            UIKit.VolumeSlider(c, 0, -200, 420);
+
+            UIKit.Panel(c, 0, 125, 1060, 250);
+            UIKit.Title(c, "SukiCrush", 0, 152, 1000, 150, 128);
+            UIKit.Label(c, "Match candy, kalahkan Raja Firngawi", 0, 52, 900, 44, 30, UIKit.Gold, bold: true);
+
+            UIKit.Button(c, "MAIN", 0, -100, 440, 140, () => GameSession.Go(Scenes.Levels), Skin.White, 58, "Play");
+            UIKit.VolumeSlider(c, 0, -260, 440);
 #if !UNITY_WEBGL
-            UIKit.Button(c, "Keluar", 0, -310, 260, 70, Application.Quit, UIKit.Secondary);
+            UIKit.Button(c, "Keluar", 0, -385, 280, 84, Application.Quit, Skin.Navy, 30, "Exit");
 #endif
         }
     }

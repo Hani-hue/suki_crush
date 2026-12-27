@@ -21,7 +21,7 @@ namespace SukiCrush
         {
             battle = model;
             float size = N * CellSize + 0.15f;
-            MakeQuad("Latar", Vector3.zero, new Vector2(size, size), UIKit.Panel, -2);
+            MakeQuad("Latar", Vector3.zero, new Vector2(size, size), UIKit.PanelColor, -2);
             foreach (var c in BoardModel.AllCells())
             {
                 MakeQuad("Slot", LocalPos(c), Vector2.one * (CellSize * 0.96f), new Color(0, 0, 0, 0.22f), -1);
