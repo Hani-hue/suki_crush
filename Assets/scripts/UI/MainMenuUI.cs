@@ -20,7 +20,6 @@ namespace SukiCrush
 #if !UNITY_WEBGL
             UIKit.Button(c, "Keluar", 0, -310, 260, 70, Application.Quit, UIKit.Secondary);
 #endif
-            AudioManager.I.PlayBgm("bgm_menu");
         }
     }
 }

@@ -37,7 +37,6 @@ namespace SukiCrush
             hud.Init(Battle, UseKitab);
             SpawnEnemies();
             RefreshUI();
-            AudioManager.I.PlayBgm("bgm_gameplay");
 
             yield return hud.Banner("ROUND 1", Color.white);
             if (GameSession.Mode == GameMode.Easy && SaveManager.Stars(GameMode.Easy, GameSession.Level) == 0)

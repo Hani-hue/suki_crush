@@ -1,13 +1,19 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SukiCrush
 {
-    public enum Sfx { Click, Swap, Invalid, Match, Special, Explode, Hit, Heal, Shield, Hint, Star, Win, Lose }
+    public enum Sfx
+    {
+        Click, Swap, Invalid, Match, Special, Explode, Hit, Heal, Shield, Hint, Star, Win, Lose,
+        EnemyAttack, Block, Striped, Warning, Pause, Reward
+    }
 
     /// <summary>
-    /// Singleton audio: satu source BGM dan satu source SFX. SFX sementara dibuat dari nada sintetis.
-    /// Taruh file di Resources/Audio dengan nama enum (misalnya "Match") atau "bgm_menu"/"bgm_gameplay" untuk menggantinya.
+    /// Singleton audio: satu source BGM dan satu source SFX. SFX diambil dari Resources/Audio; kalau filenya tidak ada, dipakai nada sintetis.
+    /// Taruh file di Resources/Audio dengan nama enum (misalnya "Match") untuk menggantinya.
+    /// BGM adalah playlist acak dari semua lagu di Resources/Audio/BGM: ganti lagu tiap pindah scene dan tiap lagu habis.
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
@@ -15,7 +21,10 @@ namespace SukiCrush
         AudioSource bgm, sfx;
         readonly Dictionary<Sfx, AudioClip> clips = new();
         readonly Dictionary<Sfx, float> lastPlayed = new();
-        string currentBgm;
+        AudioClip[] playlist;
+        readonly List<AudioClip> queue = new();   // sisa lagu di putaran acak ini
+        bool bgmOn;
+        int silentFrames;
         const float BgmScale = 0.5f;   // BGM selalu lebih pelan dari SFX
 
         public static AudioManager I
@@ -46,23 +55,49 @@ namespace SukiCrush
         void Awake()
         {
             bgm = gameObject.AddComponent<AudioSource>();
-            bgm.loop = true;
+            playlist = Resources.LoadAll<AudioClip>("Audio/BGM");
             sfx = gameObject.AddComponent<AudioSource>();
             ApplyVolume();
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+        // Scene pertama sudah dimuat sebelum AudioManager ada, jadi lagu pertamanya dimulai di sini.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void StartPlaylist() => I.NextTrack();
+
+        void OnSceneLoaded(Scene scene, LoadSceneMode mode) => NextTrack();
+
+        void Update()
+        {
+            // Tunggu beberapa frame: isPlaying bisa sesaat false saat jendela game baru kembali aktif.
+            if (!bgmOn || bgm.isPlaying) { silentFrames = 0; return; }
+            if (++silentFrames > 20) NextTrack();
         }
 
         void ApplyVolume() { sfx.volume = Volume; bgm.volume = Volume * BgmScale; }
 
-        public void PlayBgm(string clipName)
+        public AudioClip CurrentTrack => bgm.clip;
+
+        /// <summary>Putar lagu acak berikutnya. Semua lagu kebagian dulu sebelum ada yang terulang.</summary>
+        public void NextTrack()
         {
-            if (currentBgm == clipName) return;
-            currentBgm = clipName;
-            bgm.Stop();
-            bgm.clip = Resources.Load<AudioClip>("Audio/" + clipName);
-            if (bgm.clip != null) bgm.Play();
+            if (playlist.Length == 0) return;
+            if (queue.Count == 0)
+            {
+                queue.AddRange(playlist);
+                if (queue.Count > 1) queue.Remove(bgm.clip);   // jangan langsung mengulang lagu terakhir
+            }
+            int i = Random.Range(0, queue.Count);
+            bgm.clip = queue[i];
+            queue.RemoveAt(i);
+            silentFrames = 0;
+            bgmOn = true;
+            bgm.Play();
         }
 
-        public void StopBgm() { currentBgm = null; bgm.Stop(); }
+        public void StopBgm() { bgmOn = false; bgm.Stop(); }
 
         public void Play(Sfx id, float pitch = 1f)
         {
@@ -92,6 +127,12 @@ namespace SukiCrush
             Sfx.Shield => Tone(0.1f, 330, 392),
             Sfx.Hint => Tone(0.12f, 1200),
             Sfx.Star => Tone(0.12f, 880, 1175),
+            Sfx.EnemyAttack => Tone(0.1f, 150, 90),
+            Sfx.Block => Tone(0.08f, 440, 330),
+            Sfx.Striped => Tone(0.07f, 500, 800, 1100),
+            Sfx.Warning => Tone(0.18f, 600, 450, 600),
+            Sfx.Pause => Tone(0.08f, 600, 400),
+            Sfx.Reward => Tone(0.1f, 660, 880, 1175),
             Sfx.Win => Tone(0.16f, 523, 659, 784, 1047),
             _ => Tone(0.22f, 392, 330, 262, 196)
         };

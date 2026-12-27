@@ -9,7 +9,6 @@ namespace SukiCrush
         void Start()
         {
             UIKit.FitCamera(Camera.main);
-            AudioManager.I.PlayBgm("bgm_menu");
             if (!SaveManager.ModeUnlocked(GameSession.Mode)) GameSession.Mode = GameMode.Easy;
             Build();
         }
