@@ -11,23 +11,7 @@ namespace SukiCrush.EditorTools
         [MenuItem("SukiCrush/Setup Project (buat ulang scene)")]
         public static void Run()
         {
-            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-                ti.textureType = TextureImporterType.Sprite;
-                ti.spriteImportMode = SpriteImportMode.Single;
-                ti.mipmapEnabled = false;
-                ti.alphaIsTransparency = true;
-                bool box = path.EndsWith("kotak.png");
-                ti.spritePixelsPerUnit = box ? 128 : 100;
-                ti.spriteBorder = box ? Vector4.one * 32 : Vector4.zero;
-                var s = new TextureImporterSettings();
-                ti.ReadTextureSettings(s);
-                s.spriteMeshType = SpriteMeshType.FullRect;
-                ti.SetTextureSettings(s);
-                ti.SaveAndReimport();
-            }
+            ImportSprites();
 
             Directory.CreateDirectory("Assets/Resources/Kitab");
             Directory.CreateDirectory("Assets/Prefabs");
@@ -57,6 +41,36 @@ namespace SukiCrush.EditorTools
             EditorSceneManager.OpenScene(ScenePath(Scenes.Menu));
             Debug.Log("SukiCrush: setup selesai");
         }
+
+        /// <summary>Atur import semua gambar di Resources sebagai sprite.</summary>
+        [MenuItem("SukiCrush/Atur Import Gambar")]
+        public static void ImportSprites()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.mipmapEnabled = path.Contains("/Candies/") || path.Contains("/VFX/Bingkai") || path.Contains("/UI/Kit/");   // foto diperkecil di papan, mipmap mencegah bergerigi
+                ti.alphaIsTransparency = true;
+                bool box = path.EndsWith("kotak.png");
+                ti.spritePixelsPerUnit = box ? 128 : 100;
+                ti.spriteBorder = box ? Vector4.one * 32 : Border(System.IO.Path.GetFileName(path));
+                if (path.Contains("/UI/Kit/")) ti.textureCompression = TextureImporterCompression.Uncompressed;   // jaga tepi tajam
+                var s = new TextureImporterSettings();
+                ti.ReadTextureSettings(s);
+                s.spriteMeshType = SpriteMeshType.FullRect;
+                ti.SetTextureSettings(s);
+                ti.SaveAndReimport();
+            }
+        }
+
+        /// <summary>Tepi 9-slice kit UI. Tengahnya disisakan tipis supaya garis dua nada tetap di tengah.</summary>
+        static Vector4 Border(string file) =>
+            file.StartsWith("Button") ? new Vector4(60, 60, 60, 60) :
+            file.StartsWith("Panel") ? new Vector4(60, 60, 60, 60) :
+            file.StartsWith("Bar") ? new Vector4(20, 20, 20, 20) : Vector4.zero;
 
         static string ScenePath(string n) => $"Assets/Scenes/{n}.unity";
 

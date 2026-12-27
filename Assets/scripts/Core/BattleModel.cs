@@ -25,6 +25,7 @@ namespace SukiCrush
     public struct BattleEvent
     {
         public BattleEventType Type;
+        public bool Blocked;    // serangan musuh habis ditahan shield
         public Enemy Enemy;
         public int Amount;
         public string Text;
@@ -308,7 +309,7 @@ namespace SukiCrush
             int absorbed = Math.Min(PlayerShield, dmg);
             PlayerShield -= absorbed;
             PlayerHp = Math.Max(0, PlayerHp - (dmg - absorbed));
-            yield return new BattleEvent { Type = BattleEventType.EnemyAttack, Enemy = e, Amount = dmg, Text = text };
+            yield return new BattleEvent { Type = BattleEventType.EnemyAttack, Enemy = e, Amount = dmg, Blocked = absorbed == dmg, Text = text };
 
             if (PlayerDead && revive != null)
             {
