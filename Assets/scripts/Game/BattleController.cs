@@ -23,6 +23,9 @@ namespace SukiCrush
         Vector2 pressPos;
         float idle;
         Cell? hintA, hintB;
+        int flying;   // efek yang belum mengenai target; giliran menunggu sampai 0
+        readonly Dictionary<CandyType, Vector3> sources = new();   // asal proyektil pada langkah ini
+        const float Travel = 0.34f;
 
         public void SetBoard(BoardView b) => board = b;
 
@@ -30,11 +33,13 @@ namespace SukiCrush
         {
             cam = Camera.main;
             UIKit.FitCamera(cam);
+            UIKit.Background();
             Battle = new BattleModel(GameSession.Mode, GameSession.Level,
                 KitabManager.GetEffect(GameSession.KitabChoice), KitabManager.GetRevive(), new System.Random());
             board.Init(Battle);
             hud = gameObject.AddComponent<BattleHUD>();
             hud.Init(Battle, UseKitab);
+            _ = Vfx.I;   // siapkan efek sekarang supaya tidak tersendat di giliran pertama
             SpawnEnemies();
             RefreshUI();
 
@@ -146,6 +151,7 @@ namespace SukiCrush
             if (Busy || hud.Blocked || !Battle.UseKitab()) return;
             AudioManager.I.Play(Sfx.Special);
             hud.Message(Battle.ActiveKitab.Name + " aktif!");
+            Vfx.I.Summon(BattleHUD.PanelCenter, Vfx.Gold, 1.3f);
             RefreshUI();
         }
 
@@ -188,19 +194,35 @@ namespace SukiCrush
             {
                 chain++;
                 AudioManager.I.Play(Sfx.Match, 1f + 0.12f * (chain - 1));
-                if (step.Exploded.Count > 0) AudioManager.I.Play(Sfx.Explode);
+                if (step.Exploded.Contains(SpecialType.Striped)) AudioManager.I.Play(Sfx.Striped);
+                if (step.Exploded.Any(s => s != SpecialType.Striped)) AudioManager.I.Play(Sfx.Explode);
                 if (step.Created.Count > 0) AudioManager.I.Play(Sfx.Special);
-                if (chain > 1) hud.Message($"Combo x{chain}!");
-                foreach (var ev in Battle.ApplyEffects(step)) Show(ev);
-                RefreshUI();
+                if (chain > 1)
+                {
+                    hud.Message($"Combo x{chain}!");
+                    Vfx.I.Combo(BattleHUD.MessagePoint, chain);
+                }
+                bool buffed = Battle.AttackBuff > 0f;
+                BoardEffects(step);
+                foreach (var ev in Battle.ApplyEffects(step)) Show(ev, buffed);
                 yield return board.AnimateRemove(step);
+                foreach (var c in step.Created)
+                {
+                    var born = board.View(c).Shown;
+                    Vfx.I.SpecialBorn(board.WorldPos(c), Vfx.ColorOf(born.Type));
+                    if (born.Mutation != MutationType.Normal) Vfx.I.MetalBurst(board.WorldPos(c), born.Mutation);
+                }
                 yield return board.AnimateFall(Battle.Board.Refill(Battle.Context(chain)));
+                while (flying > 0) yield return null;
+                RefreshUI();
                 if (Battle.PayOwedMutations()) board.RefreshAll();
             }
 
+            sources.Clear();
             foreach (var ev in Battle.EndTurn())
             {
                 Show(ev);
+                while (flying > 0) yield return null;
                 RefreshUI();
                 yield return new WaitForSeconds(0.45f);
             }
@@ -229,38 +251,158 @@ namespace SukiCrush
             RefreshUI();
         }
 
-        void Show(BattleEvent ev)
+        // ---------- Efek ----------
+        /// <summary>Jalankan aksi saat efeknya selesai terbang, dan tahan giliran sampai itu terjadi.</summary>
+        void After(IEnumerator fx, System.Action done)
         {
-            hud.Message(ev.Text);
+            flying++;
+            StartCoroutine(Run());
+            IEnumerator Run()
+            {
+                yield return fx;
+                done();
+                RefreshUI();
+                flying--;
+            }
+        }
+
+        static IEnumerator Wait(float time) { yield return new WaitForSeconds(time); }
+
+        IEnumerator ShakeCamera(float power)
+        {
+            var home = new Vector3(0, 0, -10);
+            for (float t = 0; t < 0.25f; t += Time.deltaTime)
+            {
+                cam.transform.position = home + (Vector3)(Random.insideUnitCircle * (power * (1f - t / 0.25f)));
+                yield return null;
+            }
+            cam.transform.position = home;
+        }
+
+        /// <summary>Efek pecah di papan, sekaligus mencatat titik asal proyektil tiap jenis candy.</summary>
+        void BoardEffects(ResolveStep step)
+        {
+            sources.Clear();
+            var count = new Dictionary<CandyType, int>();
+            var cells = step.Removed.Select(c => (Vector2)board.WorldPos(c)).ToList();
+            foreach (var c in step.Removed)
+            {
+                var candy = board.View(c).Shown;
+                Vector2 pos = board.WorldPos(c);
+                var color = candy.Trash ? Color.gray : Vfx.ColorOf(candy.Type);
+                Vfx.I.Pop(pos, color, candy.Mutation);
+                if (candy.Special == SpecialType.Striped)
+                    Vfx.I.RowBlast(pos, board.WorldPos(new Cell(0, 0)).x - 0.6f, board.WorldPos(new Cell(BoardModel.N - 1, 0)).x + 0.6f, color);
+                else if (candy.Special == SpecialType.Bomb) { Vfx.I.BombBlast(pos); StartCoroutine(ShakeCamera(0.15f)); }
+                else if (candy.Special == SpecialType.ColorBomb) { Vfx.I.ColorBlast(pos, cells); StartCoroutine(ShakeCamera(0.12f)); }
+                if (!candy.CanMatch) continue;
+                count.TryGetValue(candy.Type, out int n);
+                sources.TryGetValue(candy.Type, out var sum);
+                count[candy.Type] = n + 1;
+                sources[candy.Type] = sum + (Vector3)pos;
+            }
+            foreach (var pair in count) sources[pair.Key] /= pair.Value;
+        }
+
+        /// <summary>Bola cahaya dari candy ke panel pemain. Tanpa asal (misalnya efek kitab), langsung berlaku.</summary>
+        void ToPlayer(CandyType type, Vector2 target, System.Action done)
+        {
+            After(sources.TryGetValue(type, out var from)
+                ? Vfx.I.Projectile(from, target, Vfx.ColorOf(type), Vfx.Shot.Orb, Travel, 1f, 1.5f) : Wait(0f), done);
+        }
+
+        void Show(BattleEvent ev, bool buffed = false)
+        {
             switch (ev.Type)
             {
                 case BattleEventType.EnemyHit:
                 {
                     var v = ViewOf(ev.Enemy);
-                    AudioManager.I.Play(Sfx.Hit);
-                    hud.Float("-" + ev.Amount, v.transform.position, UIKit.Gold);
-                    StartCoroutine(v.Shake());
+                    Vector2 target = v.transform.position;
+                    float scale = Mathf.Clamp(0.8f + ev.Amount / 150f, 0.9f, 1.6f) * (buffed ? 1.15f : 1f);
+                    var hit = Vfx.ColorOf(CandyType.HalahNyocot);
+                    foreach (var type in new[] { CandyType.HalahNyocot, CandyType.SahabatSelamanya })
+                    {
+                        if (Battle.SealedType == type || !sources.TryGetValue(type, out var from)) continue;
+                        hit = Vfx.ColorOf(type);
+                        bool crystal = type == CandyType.SahabatSelamanya;
+                        After(Vfx.I.Projectile(from, target, hit, crystal ? Vfx.Shot.Crystal : Vfx.Shot.Comet,
+                            Travel, scale, crystal ? -1.2f : 1.2f), () => { });
+                    }
+                    After(Wait(Travel), () =>
+                    {
+                        AudioManager.I.Play(Sfx.Hit);
+                        hud.Float("-" + ev.Amount, target, UIKit.Gold);
+                        Vfx.I.Impact(target, buffed ? Vfx.Gold : hit, scale);
+                        StartCoroutine(v.Shake());
+                    });
                     break;
                 }
                 case BattleEventType.EnemyDied:
-                    AudioManager.I.Play(Sfx.Explode);
-                    StartCoroutine(ViewOf(ev.Enemy).Die());
-                    break;
+                {
+                    var v = ViewOf(ev.Enemy);
+                    After(Wait(Travel + 0.08f), () =>
+                    {
+                        hud.Message(ev.Text);
+                        AudioManager.I.Play(Sfx.Explode);
+                        Vfx.I.EnemyDeath(v.transform.position, ev.Enemy.Kind != EnemyKind.Minion);
+                        StartCoroutine(ShakeCamera(ev.Enemy.IsBoss ? 0.25f : 0.1f));
+                        StartCoroutine(v.Die());
+                    });
+                    return;
+                }
                 case BattleEventType.EnemyAttack:
-                    AudioManager.I.Play(Sfx.Hit, 0.7f);
-                    StartCoroutine(ViewOf(ev.Enemy).Lunge());
-                    hud.Float("-" + ev.Amount, BattleHUD.PlayerPoint, UIKit.Primary);
+                {
+                    var v = ViewOf(ev.Enemy);
+                    bool heavy = ev.Enemy.IsBoss;
+                    StartCoroutine(v.Lunge());
+                    After(Vfx.I.Projectile(v.transform.position, BattleHUD.HpPoint, new Color32(255, 50, 70, 255), Vfx.Shot.Dark, 0.3f, heavy ? 1.5f : 1f, 0.6f), () =>
+                    {
+                        AudioManager.I.Play(ev.Blocked ? Sfx.Block : Sfx.EnemyAttack);
+                        if (ev.Blocked) Vfx.I.Shield(BattleHUD.PanelCenter, BattleHUD.PanelSize, UIKit.Blue, true);
+                        else
+                        {
+                            Vfx.I.PlayerHit(BattleHUD.HpPoint, heavy);
+                            StartCoroutine(ShakeCamera(heavy ? 0.22f : 0.1f));
+                        }
+                        hud.Float("-" + ev.Amount, BattleHUD.PlayerPoint, UIKit.Primary);
+                    });
                     break;
+                }
                 case BattleEventType.PlayerHeal:
-                    AudioManager.I.Play(Sfx.Heal);
-                    hud.Float("+" + ev.Amount, BattleHUD.PlayerPoint, UIKit.Green);
+                    ToPlayer(CandyType.Ambacong, BattleHUD.HpPoint, () =>
+                    {
+                        AudioManager.I.Play(Sfx.Heal);
+                        Vfx.I.Heal(BattleHUD.HpPoint, 5.4f, UIKit.Green);
+                        hud.Float("+" + ev.Amount, BattleHUD.PlayerPoint, UIKit.Green);
+                    });
                     break;
                 case BattleEventType.PlayerShield:
-                    AudioManager.I.Play(Sfx.Shield);
-                    hud.Float("+" + ev.Amount + " shield", BattleHUD.PlayerPoint + Vector3.left * 2.2f, UIKit.Blue);
+                    ToPlayer(CandyType.PakeNanya, BattleHUD.PanelCenter, () =>
+                    {
+                        AudioManager.I.Play(Sfx.Shield);
+                        Vfx.I.Shield(BattleHUD.PanelCenter, BattleHUD.PanelSize, UIKit.Blue, false);
+                        hud.Float("+" + ev.Amount + " shield", BattleHUD.PlayerPoint + Vector3.left * 2.2f, UIKit.Blue);
+                    });
+                    break;
+                case BattleEventType.PlayerBuff:
+                    ToPlayer(CandyType.MiawRusdi, BattleHUD.PanelCenter, () => Vfx.I.Buff(BattleHUD.PanelCenter, 6.5f, Vfx.Gold));
                     break;
                 case BattleEventType.PlayerRevive:
                     AudioManager.I.Play(Sfx.Win);
+                    Vfx.I.Summon(BattleHUD.PanelCenter, Vfx.Gold, 1.6f);
+                    break;
+                case BattleEventType.EnemySkill:
+                    if (ev.Enemy.Variant == EliteVariant.Healer)
+                    {
+                        AudioManager.I.Play(Sfx.Heal);
+                        foreach (var v in enemyViews.Where(v => v.Model.Alive)) Vfx.I.Heal(v.transform.position, 1.8f, UIKit.Green);
+                    }
+                    else
+                    {
+                        AudioManager.I.Play(Sfx.Shield);
+                        Vfx.I.Shield(ViewOf(ev.Enemy).transform.position, Vector2.one * 3f, UIKit.Blue, false);
+                    }
                     break;
                 case BattleEventType.Summoned:
                 {
@@ -268,15 +410,37 @@ namespace SukiCrush
                     int i = Battle.Enemies.IndexOf(ev.Enemy);
                     Destroy(enemyViews[i].gameObject);
                     enemyViews[i] = EnemyView.Create(ev.Enemy, hud.Canvas);
+                    Vfx.I.Summon(enemyViews[i].transform.position, new Color32(190, 80, 255, 255), 1f);
                     break;
                 }
                 case BattleEventType.BoardChanged:
                 case BattleEventType.Sealed:
-                case BattleEventType.Phase2:
+                {
                     AudioManager.I.Play(Sfx.Invalid);
-                    if (ev.Type != BattleEventType.Phase2) board.RefreshAll();
+                    board.RefreshAll();
+                    var purple = new Color32(190, 80, 255, 255);
+                    foreach (var c in BoardModel.AllCells())
+                    {
+                        var candy = Battle.Board[c];
+                        if (ev.Type == BattleEventType.Sealed) { if (!candy.Trash && candy.Type == Battle.SealedType) Vfx.I.SealCell(board.WorldPos(c), purple); }
+                        else if (candy.Trash || candy.LockedTurns > 0) Vfx.I.CurseCell(ViewOf(ev.Enemy).transform.position, board.WorldPos(c), purple);
+                    }
                     break;
+                }
+                case BattleEventType.Phase2:
+                {
+                    var v = ViewOf(ev.Enemy);
+                    After(Wait(Travel + 0.15f), () =>
+                    {
+                        hud.Message(ev.Text);
+                        AudioManager.I.Play(Sfx.Warning);
+                        Vfx.I.Rage(v.transform.position);
+                        StartCoroutine(ShakeCamera(0.25f));
+                    });
+                    return;
+                }
             }
+            hud.Message(ev.Text);
         }
 
         IEnumerator EndStage(bool won)

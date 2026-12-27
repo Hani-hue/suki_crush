@@ -8,7 +8,7 @@ namespace SukiCrush
     public class BoardView : MonoBehaviour
     {
         [SerializeField] CandyView candyPrefab;
-        public const float CellSize = 1.2f;
+        public const float CellSize = 1.16f;
         const int N = BoardModel.N;
 
         readonly CandyView[,] views = new CandyView[N, N];
@@ -20,25 +20,27 @@ namespace SukiCrush
         public void Init(BattleModel model)
         {
             battle = model;
-            float size = N * CellSize + 0.15f;
-            MakeQuad("Latar", Vector3.zero, new Vector2(size, size), UIKit.PanelColor, -2);
+            float size = N * CellSize + 0.42f;   // termasuk tebal bingkai
+            var back = MakeSprite("Latar", "PanelNavy", Vector3.zero, -2);
+            back.drawMode = SpriteDrawMode.Sliced;
+            back.size = Vector2.one * size;
             foreach (var c in BoardModel.AllCells())
             {
-                MakeQuad("Slot", LocalPos(c), Vector2.one * (CellSize * 0.96f), new Color(0, 0, 0, 0.22f), -1);
+                var slot = MakeSprite("Slot", "Flat", LocalPos(c), -1);
+                slot.color = new Color(0.07f, 0.06f, 0.2f, 0.55f);
+                slot.transform.localScale = Vector3.one * (CellSize * 0.95f / slot.sprite.bounds.size.x);
                 views[c.X, c.Y] = Spawn(c, LocalPos(c));
             }
         }
 
-        void MakeQuad(string n, Vector3 pos, Vector2 size, Color color, int order)
+        SpriteRenderer MakeSprite(string n, string kit, Vector3 pos, int order)
         {
             var sr = new GameObject(n).AddComponent<SpriteRenderer>();
             sr.transform.SetParent(transform, false);
             sr.transform.localPosition = pos;
-            sr.sprite = UIKit.Box;
-            sr.drawMode = SpriteDrawMode.Sliced;
-            sr.size = size;
-            sr.color = color;
+            sr.sprite = UIKit.Kit(kit);
             sr.sortingOrder = order;
+            return sr;
         }
 
         static Vector3 LocalPos(Cell c) =>
